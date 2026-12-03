@@ -1,0 +1,40 @@
+# Fails if any logical-layer header (everything outside include/siesta/asio/)
+# names a physical backend in code (comments are ignored).
+# Run: cmake -DROOT=<repo> -P check_layering.cmake
+
+set(pattern "#include[ \t]*<(boost|asio|stdexec|exec)/|boost::|asio::|stdexec::")
+
+function(scan file out)
+    file(STRINGS "${file}" lines REGEX "${pattern}")
+    set(hits "")
+    foreach(l IN LISTS lines)
+        if(NOT l MATCHES "^[ \t]*//")
+            list(APPEND hits "${l}")
+        endif()
+    endforeach()
+    set(${out} "${hits}" PARENT_SCOPE)
+endfunction()
+
+file(GLOB_RECURSE headers "${ROOT}/include/siesta/*.hpp")
+set(bad "")
+foreach(h IN LISTS headers)
+    if(h MATCHES "/include/siesta/asio/" OR h MATCHES "/include/siesta/backend\\.hpp$")
+        continue()
+    endif()
+    scan("${h}" hits)
+    if(hits)
+        string(APPEND bad "\n  ${h}: ${hits}")
+    endif()
+endforeach()
+
+foreach(t core sync result stress runtime net blocking os fs)
+    scan("${ROOT}/tests/${t}.cpp" hits)
+    if(hits)
+        string(APPEND bad "\n  tests/${t}.cpp: ${hits}")
+    endif()
+endforeach()
+
+if(bad)
+    message(FATAL_ERROR "Logical layer references a physical backend:${bad}")
+endif()
+message(STATUS "layering ok")
